@@ -458,7 +458,12 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // layers cannot use the main-pass stencil masks that normally de-duplicate
     // retained parent/child tiles. Keep standard holdForFade handling below,
     // but reserve the custom long-lived cover hold for network-backed sources.
-    const bool coverHoldEnabledForSource = !coverHoldDisabled && type != SourceType::GeoJSON;
+    // A still image (MapMode::Static and Tile) has no earlier frame to bridge:
+    // it is taken once every retained tile has loaded. Holding there keeps the
+    // parent that stood in while the ideal tile was parsing, and the image
+    // draws it under that tile (doubled contours, darker translucent fills).
+    const bool coverHoldEnabledForSource = !coverHoldDisabled && type != SourceType::GeoJSON &&
+                                           parameters.mode == MapMode::Continuous;
 
     const bool boundedRasterDEMCoverHold = coverHoldEnabledForSource && type == SourceType::RasterDEM;
     const std::size_t normalRasterDEMCoverHoldBudget =
