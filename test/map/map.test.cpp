@@ -13,6 +13,7 @@
 #include <mbgl/map/map_options.hpp>
 #include <mbgl/math/log2.hpp>
 #include <mbgl/renderer/renderer.hpp>
+#include <mbgl/renderer/renderer_frontend.hpp>
 #include <mbgl/renderer/update_parameters.hpp>
 #include <mbgl/storage/file_source_manager.hpp>
 #include <mbgl/storage/main_resource_loader.hpp>
@@ -22,6 +23,7 @@
 #include <mbgl/style/expression/dsl.hpp>
 #include <mbgl/style/image_impl.hpp>
 #include <mbgl/style/image.hpp>
+#include <mbgl/style/layer_impl.hpp>
 #include <mbgl/style/layers/background_layer.hpp>
 #include <mbgl/style/layers/background_layer.hpp>
 #include <mbgl/style/layers/fill_layer.hpp>
@@ -39,10 +41,12 @@
 #include <mbgl/util/color.hpp>
 #include <mbgl/util/image.hpp>
 #include <mbgl/util/geo.hpp>
+#include <mbgl/util/identity.hpp>
 #include <mbgl/util/io.hpp>
 #include <mbgl/util/logging.hpp>
 #include <mbgl/util/run_loop.hpp>
 
+#include <algorithm>
 #include <atomic>
 
 using namespace mbgl;
@@ -688,6 +692,60 @@ TEST(Map, StyleLoadedSignal) {
     emitted = false;
     test.map.getStyle().loadJSON("invalid");
     EXPECT_FALSE(emitted);
+}
+
+namespace {
+// Records the updates a map sends its renderer, without rendering them.
+class UpdateRecordingFrontend : public RendererFrontend {
+public:
+    explicit UpdateRecordingFrontend(float) {}
+    Size getSize() const { return {256, 256}; }
+
+    void reset() override {}
+    void setObserver(RendererObserver&) override {}
+    void update(std::shared_ptr<UpdateParameters> parameters) override { updates.push_back(std::move(parameters)); }
+    const TaggedScheduler& getThreadPool() const override { return threadPool; }
+
+    std::vector<std::shared_ptr<UpdateParameters>> updates;
+
+private:
+    util::SimpleIdentity uniqueID;
+    TaggedScheduler threadPool{Scheduler::GetBackground(), uniqueID};
+};
+} // namespace
+
+TEST(Map, StillImageWaitsForParsedStyle) {
+    // MapSnapshotter sets its camera and asks for the still image before its
+    // style has loaded, and its renderer runs on its own thread. The style
+    // parser adds sources and layers one at a time, each with an update: the
+    // renderer must not get any of those, or it loads tiles for half a style
+    // whose glyph URL is not set yet, and the image fails on the first error.
+    MapTest<StubFileSource, UpdateRecordingFrontend> test;
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{68.35, 18.83}).withZoom(10));
+    test.map.renderStill([](const std::exception_ptr&) {});
+
+    const std::string glyphs = "https://example.com/fonts/{fontstack}/{range}.pbf";
+    test.map.getStyle().loadJSON(R"STYLE({
+        "version": 8,
+        "glyphs": "https://example.com/fonts/{fontstack}/{range}.pbf",
+        "sources": {
+            "trails": {"type": "vector", "tiles": ["https://example.com/trails/{z}/{x}/{y}.pbf"]}
+        },
+        "layers": [
+            {"id": "background", "type": "background"},
+            {"id": "trail-lines", "type": "line", "source": "trails", "source-layer": "trails"},
+            {"id": "trail-names", "type": "symbol", "source": "trails", "source-layer": "trails",
+             "layout": {"text-field": "{name}"}}
+        ]
+    })STYLE");
+
+    ASSERT_FALSE(test.frontend.updates.empty());
+    for (const auto& update : test.frontend.updates) {
+        const auto& layers = *update->layers;
+        EXPECT_TRUE(std::ranges::any_of(layers, [](const auto& layer) { return layer->id == "trail-names"; }));
+        EXPECT_EQ(glyphs, update->glyphURL);
+        EXPECT_TRUE(update->stillImageRequest);
+    }
 }
 
 // Test for https://github.com/mapbox/mapbox-gl-native/issues/7902

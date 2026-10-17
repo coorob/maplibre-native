@@ -104,8 +104,13 @@ void Map::Impl::onSourceChanged(style::Source& source) {
 }
 
 void Map::Impl::onUpdate() {
-    // Don't load/render anything in still mode until explicitly requested.
-    if (mode != MapMode::Continuous && !stillImageRequest) {
+    // Don't load/render anything in still mode until explicitly requested, nor
+    // from a style that is still being parsed: Style::Impl::parse() adds sources
+    // and layers one at a time and each addition lands here. A renderer on its
+    // own thread (MapSnapshotter) would load tiles from that partial style, and
+    // a still image fails on the first resource error. onStyleLoaded() sends the
+    // complete style.
+    if (mode != MapMode::Continuous && (!stillImageRequest || !style->impl->loaded)) {
         return;
     }
 
@@ -160,6 +165,9 @@ void Map::Impl::onStyleLoading() {
 void Map::Impl::onStyleLoaded() {
     if (!cameraMutated) {
         jumpTo(style->getDefaultCamera());
+    } else if (mode != MapMode::Continuous) {
+        // Still mode ignored the updates sent while the style was parsed.
+        onUpdate();
     }
     if (LayerManager::annotationsEnabled) {
         annotationManager.onStyleLoaded();
