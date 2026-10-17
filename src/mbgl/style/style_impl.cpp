@@ -106,6 +106,13 @@ void Style::Impl::parse(const std::string& json_) {
 
     transitionOptions = parser.transition;
 
+    // Before any source or layer: each one added below triggers an update, and a
+    // renderer on its own thread (MapSnapshotter, Android) can load tiles from that
+    // partial style at once. A tile served from the cache would otherwise request
+    // its glyphs with an empty URL and fail ("unsupported URL").
+    glyphURL = parser.glyphURL;
+    fontFaces = parser.fontFaces;
+
     for (auto& source : parser.sources) {
         addSource(std::move(source));
     }
@@ -147,8 +154,6 @@ void Style::Impl::parse(const std::string& json_) {
         onSpriteError(std::nullopt,
                       std::make_exception_ptr(std::runtime_error("Unable to find resource provider for sprite url.")));
     }
-    glyphURL = parser.glyphURL;
-    fontFaces = parser.fontFaces;
     loaded = true;
     observer->onStyleLoaded();
 }

@@ -1,6 +1,7 @@
 #include <chrono>
 #include <mbgl/test/util.hpp>
 #include <mbgl/test/stub_file_source.hpp>
+#include <mbgl/test/stub_style_observer.hpp>
 #include <mbgl/test/fixture_log_observer.hpp>
 
 #include <mbgl/style/style_impl.hpp>
@@ -155,6 +156,48 @@ TEST(Style, LoadJSONCancelsPendingLoadURL) {
     // The style should still show our JSON content, not the URL content
     ASSERT_EQ("Test Style", style.getName());
     ASSERT_NE("Streets", style.getName());
+}
+
+TEST(Style, GlyphURLIsSetBeforeSourcesAndLayers) {
+    // Each source and layer added while the style is parsed triggers an update, and
+    // a renderer on its own thread (MapSnapshotter) loads tiles from that partial
+    // style at once. A tile served from the cache requests its glyphs right away,
+    // so every update must already carry the glyph URL and font faces.
+    util::RunLoop loop;
+
+    auto fileSource = std::make_shared<StubFileSource>();
+    Style::Impl style{fileSource, 1.0, {Scheduler::GetBackground(), {}}};
+    StubStyleObserver observer;
+    std::vector<std::string> glyphURLs;
+    std::vector<std::shared_ptr<FontFaces>> fontFaces;
+    observer.update = [&] {
+        glyphURLs.push_back(style.getGlyphURL());
+        fontFaces.push_back(style.getFontFaces());
+    };
+    style.setObserver(&observer);
+
+    style.loadJSON(R"STYLE({
+        "version": 8,
+        "glyphs": "https://example.com/fonts/{fontstack}/{range}.pbf",
+        "font-faces": {"Noto Sans Regular": "https://example.com/fonts/NotoSans-Regular.ttf"},
+        "sources": {
+            "trails": {"type": "vector", "tiles": ["https://example.com/trails/{z}/{x}/{y}.pbf"]}
+        },
+        "layers": [
+            {"id": "trail-lines", "type": "line", "source": "trails", "source-layer": "trails"},
+            {"id": "trail-names", "type": "symbol", "source": "trails", "source-layer": "trails",
+             "layout": {"text-field": "{name}", "text-font": ["Noto Sans Regular"]}}
+        ]
+    })STYLE");
+
+    // At least one update per layer.
+    ASSERT_GE(glyphURLs.size(), 2u);
+    for (const auto& url : glyphURLs) {
+        EXPECT_EQ("https://example.com/fonts/{fontstack}/{range}.pbf", url);
+    }
+    for (const auto& faces : fontFaces) {
+        EXPECT_EQ(style.getFontFaces(), faces);
+    }
 }
 
 TEST(Style, SourceImplsOrder) {
