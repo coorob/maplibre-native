@@ -597,8 +597,13 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         cache.setSize(0);
         cache.clear();
     }
-    const bool coverHoldEnabledForSource =
-        !coverHoldDisabled && type != SourceType::GeoJSON && !exactTerrainCohort;
+    // A still image (MapMode::Static and Tile) has no earlier frame to bridge:
+    // it is taken once every retained tile has loaded. Holding there keeps the
+    // parent that stood in while the ideal tile was parsing, and the image
+    // draws it under that tile (on Metal doubled contours and darker
+    // translucent fills, on OpenGL doubled labels and icons).
+    const bool coverHoldEnabledForSource = !coverHoldDisabled && type != SourceType::GeoJSON && !exactTerrainCohort &&
+                                           parameters.mode == MapMode::Continuous;
 
     const bool boundedRasterDEMCoverHold = coverHoldEnabledForSource && type == SourceType::RasterDEM;
     const std::size_t normalRasterDEMCoverHoldBudget =
