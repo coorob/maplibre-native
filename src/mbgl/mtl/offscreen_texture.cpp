@@ -155,14 +155,14 @@ public:
             return;
         }
 
-        auto commandBuffer = NS::RetainPtr(commandQueue->commandBuffer());
-        if (!commandBuffer) {
+        auto mipmapCommandBuffer = NS::RetainPtr(commandQueue->commandBuffer());
+        if (!mipmapCommandBuffer) {
             return;
         }
 
-        encodeMipmaps(commandBuffer.get());
-        commandBuffer->commit();
-        commandBuffer->waitUntilCompleted();
+        encodeMipmaps(mipmapCommandBuffer.get());
+        mipmapCommandBuffer->commit();
+        mipmapCommandBuffer->waitUntilCompleted();
     }
 
     const RendererBackend& getBackend() const override { return context.getBackend(); }

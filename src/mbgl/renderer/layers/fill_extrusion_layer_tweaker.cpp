@@ -41,7 +41,8 @@ bool isKlattraSeaLevelLayer(const std::string& layerID) {
 }
 
 float klattraTerrainVerticalOffset(const RenderTerrain& terrain, const TransformState& state) {
-    if (std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS") != nullptr) {
+    static const bool absoluteHeights = std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS") != nullptr;
+    if (absoluteHeights) {
         return 0.0f;
     }
 

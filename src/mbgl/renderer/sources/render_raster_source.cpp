@@ -64,13 +64,15 @@ void RenderRasterSource::updateInternal(const Tileset& tileset,
     // source (KLATTRA_TERRAIN_LOD_PITCH_DEG, KLATTRA_TERRAIN_MAX_RENDER_TILES).
     TileParameters rasterParameters = parameters;
     {
-        const char* v = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG");
-        double deg = 40.0;
-        if (v && *v) {
-            char* end = nullptr;
-            const double parsed = std::strtod(v, &end);
-            if (end != v) deg = std::clamp(parsed, 20.0, 60.0);
-        }
+        static const double deg = [] {
+            const char* v = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG");
+            if (v && *v) {
+                char* end = nullptr;
+                const double parsed = std::strtod(v, &end);
+                if (end != v) return std::clamp(parsed, 20.0, 60.0);
+            }
+            return 40.0;
+        }();
         rasterParameters.tileLodPitchThreshold = deg * M_PI / 180.0;
 
         rasterParameters.tileLodMinRadius = 2.0;
@@ -122,7 +124,8 @@ void RenderRasterSource::updateInternal(const Tileset& tileset,
     // Probe: 1 Hz rendered-pyramid histogram for the beige-wedge hunt — is
     // there ANY coarse far-field imagery tile for drape routing to pick up?
     // stderr because the simulator swallows mbgl Log::Warning.
-    if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr) {
+    static const bool traceStderr = std::getenv("KLATTRA_TRACE_STDERR") != nullptr;
+    if (traceStderr) {
         // Throttle PER SOURCE: a single shared timestamp let the first
         // source updated each frame (osmSource) claim the 1 Hz slot and
         // permanently starve the others' lines (traska.19 finding).

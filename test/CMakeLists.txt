@@ -30,6 +30,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_surface_sample.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/pattern_atlas.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_bucket.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_outline_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/shader_registry.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/source_state.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/tile_pyramid.test.cpp

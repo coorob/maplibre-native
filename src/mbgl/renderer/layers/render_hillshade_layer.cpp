@@ -48,7 +48,8 @@ inline const HillshadeLayer::Impl& impl_cast(const Immutable<style::Layer::Impl>
 }
 
 bool klattraLogDrapeStale() {
-    return std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    static const bool enabled = std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    return enabled;
 }
 
 bool klattraDisableHillshadeDrape() {

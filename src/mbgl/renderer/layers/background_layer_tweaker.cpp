@@ -69,7 +69,8 @@ void BackgroundLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintPara
     } else {
         Color bgColor = evaluated.get<BackgroundColor>();
         // .60 tint (opt-in since .61): magenta background-drape attribution.
-        if (drapeMode && std::getenv("KLATTRA_TINT_WRITERS") != nullptr) {
+        static const bool tintWriters = std::getenv("KLATTRA_TINT_WRITERS") != nullptr;
+        if (drapeMode && tintWriters) {
             bgColor = Color{1.0f, 0.0f, 1.0f, 1.0f};
         }
         const BackgroundPropsUBO propsUBO = {.color = bgColor,

@@ -219,7 +219,8 @@ void Placement::placeLayer(const RenderLayer& layer, std::set<uint32_t>& seenCro
 
 namespace {
 float terrainSymbolOrigin(const RenderTerrain& terrain, const TransformState& state) {
-    if (std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS")) return 0.0f;
+    static const bool absoluteHeights = std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS") != nullptr;
+    if (absoluteHeights) return 0.0f;
     return terrain.getElevationOriginMeters().value_or(std::abs(state.getLatLng().latitude()) >= 60.0 ? 1000.0f : 0.0f);
 }
 

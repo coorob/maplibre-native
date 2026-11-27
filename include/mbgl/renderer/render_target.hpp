@@ -21,8 +21,10 @@ namespace gfx {
 class Context;
 class Texture2D;
 class OffscreenTexture;
+class UniformBuffer;
 class UploadPass;
 using Texture2DPtr = std::shared_ptr<Texture2D>;
+using UniformBufferPtr = std::shared_ptr<UniformBuffer>;
 } // namespace gfx
 
 class LayerGroupBase;
@@ -228,6 +230,7 @@ protected:
     std::map<std::string, bool> pendingDrapeSourceCoverage;
     std::set<std::string> pendingDrapeSourceAcknowledgements;
     DrapeRenderDiagnostic lastDrapeRenderDiagnostic;
+    gfx::UniformBufferPtr targetGlobalUniformBuffer;
 };
 
 } // namespace mbgl

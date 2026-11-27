@@ -468,7 +468,8 @@ std::vector<OverscaledTileID> tileCover(const TileCoverParameters& state,
                     " pitchDeg=" + std::to_string(transform.getPitch() * 180.0 / pi) +
                     " idealZ=" + std::to_string(static_cast<int>(z));
                 Log::Warning(Event::Render, message);
-                if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr) {
+                static const bool traceStderr = std::getenv("KLATTRA_TRACE_STDERR") != nullptr;
+                if (traceStderr) {
                     std::fprintf(stderr, "[KLATTRA_TRACE] %s\n", message.c_str());
                 }
             }

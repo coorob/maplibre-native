@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <numbers>
+#include <optional>
 
 namespace mbgl {
 
@@ -35,13 +36,15 @@ std::size_t klattraTerrainTopoVectorTileCap(const Size& viewport) noexcept {
 #else
     const std::size_t fallback = std::max<std::size_t>(240, klattraTerrainRenderTileCap(viewport));
 #endif
-    const char* value = std::getenv("KLATTRA_TOPO_VECTOR_MAX_RENDER_TILES");
-    if (!value || !*value) return fallback;
-
-    char* end = nullptr;
-    const unsigned long parsed = std::strtoul(value, &end, 10);
-    if (end == value) return fallback;
-    return static_cast<std::size_t>(std::clamp<unsigned long>(parsed, 0, 512));
+    static const std::optional<std::size_t> overrideCap = []() -> std::optional<std::size_t> {
+        const char* value = std::getenv("KLATTRA_TOPO_VECTOR_MAX_RENDER_TILES");
+        if (!value || !*value) return std::nullopt;
+        char* end = nullptr;
+        const unsigned long parsed = std::strtoul(value, &end, 10);
+        if (end == value) return std::nullopt;
+        return static_cast<std::size_t>(std::clamp<unsigned long>(parsed, 0, 512));
+    }();
+    return overrideCap.value_or(fallback);
 }
 
 } // namespace
@@ -66,12 +69,14 @@ void RenderVectorSource::updateInternal(const Tileset& tileset,
         // product's 58-degree flyover pitch it selected three source tiles
         // for 197 terrain targets, leaving large target-shaped regions with
         // only the background colour.
-        double pitchGateDegrees = 40.0;
-        if (const char* value = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG"); value && *value) {
-            char* end = nullptr;
-            const double parsed = std::strtod(value, &end);
-            if (end != value) pitchGateDegrees = std::clamp(parsed, 20.0, 60.0);
-        }
+        static const double pitchGateDegrees = [] {
+            if (const char* value = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG"); value && *value) {
+                char* end = nullptr;
+                const double parsed = std::strtod(value, &end);
+                if (end != value) return std::clamp(parsed, 20.0, 60.0);
+            }
+            return 40.0;
+        }();
         vectorParameters.tileLodPitchThreshold = pitchGateDegrees * std::numbers::pi / 180.0;
         vectorParameters.tileLodMinRadius = 2.0;
         vectorParameters.tileLodScale = 1.0;
