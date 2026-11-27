@@ -242,20 +242,24 @@ ImageAtlas DynamicTextureAtlas::uploadIconsAndPatterns(const ImageMap& icons,
 
 void DynamicTextureAtlas::removeTextures(const std::vector<TextureHandle>& textureHandles,
                                          const DynamicTexturePtr& dynamicTexture) {
-    std::scoped_lock lock(mutex);
     if (!dynamicTexture) {
         return;
     }
 
+    std::scoped_lock lock(mutex);
+
     for (const auto& texHandle : textureHandles) {
         dynamicTexture->removeTexture(texHandle);
     }
-    if (dynamicTexture->isEmpty()) {
-        auto iterator = std::ranges::find(dynamicTextures, dynamicTexture);
-        if (iterator != dynamicTextures.end()) {
-            dynamicTextures.erase(iterator);
-        }
-    }
+}
+
+void DynamicTextureAtlas::removeUnusedDynamicTextures() {
+    std::scoped_lock lock(mutex);
+
+    // release textures not referenced elsewhere (by an atlas still alive on a
+    // worker thread), so the last reference is always dropped on the render thread
+    std::erase_if(dynamicTextures,
+                  [](auto& dynamicTexture) { return dynamicTexture.use_count() == 1 && dynamicTexture->isEmpty(); });
 }
 
 } // namespace gfx
