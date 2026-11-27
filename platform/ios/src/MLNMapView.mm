@@ -3212,6 +3212,15 @@ static void *windowScreenContext = &windowScreenContext;
   return self.mbglMap.getPrefetchZoomDelta() > 0 ? YES : NO;
 }
 
+- (void)setPrefetchZoomDelta:(NSUInteger)prefetchZoomDelta {
+  self.mbglMap.setPrefetchZoomDelta(
+      static_cast<uint8_t>(std::min<NSUInteger>(prefetchZoomDelta, 255)));
+}
+
+- (NSUInteger)prefetchZoomDelta {
+  return self.mbglMap.getPrefetchZoomDelta();
+}
+
 - (void)setTileCacheEnabled:(BOOL)enabled {
   _rendererFrontend->setTileCacheEnabled(enabled);
 }

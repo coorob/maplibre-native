@@ -478,6 +478,14 @@ MLN_EXPORT
 @property (nonatomic, assign) BOOL prefetchesTiles;
 
 /**
+ The zoom delta used when prefetching lower-zoom parent tiles.
+
+ Setting this property to `0` disables tile prefetching. Positive values
+ prefetch parent tiles that many zoom levels below the current viewport zoom.
+ */
+@property (nonatomic, assign) NSUInteger prefetchZoomDelta;
+
+/**
  A Boolean value indicating whether the map may cache tiles for different zoom levels or not.
 
  When this property is set to `YES`,  the map view consumes more memory and
