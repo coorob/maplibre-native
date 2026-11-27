@@ -4,6 +4,10 @@
 #include <mbgl/gfx/vertex_buffer.hpp>
 #include <mbgl/renderer/buckets/symbol_bucket.hpp>
 
+#include <cstdint>
+#include <limits>
+#include <vector>
+
 namespace mbgl {
 
 class TransformState;
@@ -49,14 +53,20 @@ using PointAndCameraDistance = std::pair<Point<float>, float>;
 PointAndCameraDistance project(const Point<float>& point, const mat4& matrix);
 
 void reprojectLineLabels(gfx::VertexVector<gfx::Vertex<SymbolDynamicLayoutAttributes>>&,
-                         const std::vector<PlacedSymbol>&,
+                         std::vector<PlacedSymbol>&,
                          const mat4& posMatrix,
                          bool pitchWithMap,
                          bool rotateWithMap,
                          bool keepUpright,
                          const RenderTile&,
                          const SymbolSizeBinder& sizeBinder,
-                         const TransformState&);
+                         const TransformState&,
+                         float maxAngle = std::numeric_limits<float>::infinity(),
+                         bool cameraAtRest = true);
+
+/// Notes the matrix a bucket's line labels are laid out with in this update and says whether
+/// the camera is at rest: the matrix has been the same for several updates in a row.
+bool lineLabelCameraAtRest(std::optional<mat4>& lastMatrix, uint8_t& updatesAtRest, const mat4& matrix);
 
 std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(float fontScale,
                                                                           float lineOffsetX,
@@ -67,6 +77,29 @@ std::optional<std::pair<PlacedGlyph, PlacedGlyph>> placeFirstAndLastGlyph(float 
                                                                           const PlacedSymbol& symbol,
                                                                           const mat4& labelPlaneMatrix,
                                                                           bool returnTileDistance);
+
+enum class PlacementResult : uint8_t {
+    OK,
+    NotEnoughRoom,
+    NeedsFlipping,
+    UseVertical,
+    Folded
+};
+
+float labelPlaneTurn(const std::vector<PlacedGlyph>& placedGlyphs);
+float labelPlaneTurnLimit(float maxAngle, bool leftOut);
+
+PlacementResult placeGlyphsAlongLine(const PlacedSymbol& symbol,
+                                     float fontSize,
+                                     bool flip,
+                                     bool keepUpright,
+                                     const mat4& posMatrix,
+                                     const mat4& labelPlaneMatrix,
+                                     const mat4& glCoordMatrix,
+                                     gfx::VertexVector<gfx::Vertex<SymbolDynamicLayoutAttributes>>& dynamicVertexArray,
+                                     const Point<float>& projectedAnchorPoint,
+                                     float aspectRatio,
+                                     float turnLimit = std::numeric_limits<float>::infinity());
 
 void hideGlyphs(std::size_t numGlyphs,
                 gfx::VertexVector<gfx::Vertex<SymbolDynamicLayoutAttributes>>& dynamicVertexArray);

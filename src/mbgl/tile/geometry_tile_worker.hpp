@@ -57,6 +57,7 @@ public:
     void setShowCollisionBoxes(bool showCollisionBoxes_, uint64_t correlationID_);
 
     void onGlyphsAvailable(GlyphMap glyphs, HBShapeResults requests);
+    void onLateGlyphsAvailable(uint64_t correlationID_);
 
     void onImagesAvailable(ImageMap newIconMap,
                            ImageMap newPatternMap,

@@ -818,6 +818,8 @@ bool Placement::updateBucketDynamicVertices(SymbolBucket& bucket,
         if (bucket.hasTextData() && layout.get<TextRotationAlignment>() == AlignmentType::Map) {
             const bool pitchWithMap = layout.get<style::TextPitchAlignment>() == style::AlignmentType::Map;
             const bool keepUpright = layout.get<style::TextKeepUpright>();
+            const bool cameraAtRest = lineLabelCameraAtRest(
+                bucket.lineLabelMatrix, bucket.lineLabelUpdatesAtRest, tile.matrix);
             reprojectLineLabels(bucket.text.dynamicVertices(),
                                 bucket.text.placedSymbols,
                                 tile.matrix,
@@ -826,7 +828,9 @@ bool Placement::updateBucketDynamicVertices(SymbolBucket& bucket,
                                 keepUpright,
                                 tile,
                                 *bucket.textSizeBinder,
-                                state);
+                                state,
+                                static_cast<float>(util::deg2rad(layout.get<style::TextMaxAngle>())),
+                                cameraAtRest);
             result = true;
         }
     } else if (hasVariableAnchors) {
