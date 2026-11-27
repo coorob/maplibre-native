@@ -79,9 +79,10 @@ void GlyphManager::requestRange(GlyphRequest& request,
                                 const FontStack& fontStack,
                                 const GlyphRange& range,
                                 FileSource& fileSource) {
-    if (request.req) {
+    if (request.req && !request.failed) {
         return;
     }
+    request.failed = false;
     Resource res(Resource::Kind::Unknown, "");
     switch (range.type) {
         case GlyphIDType::FontPBF:
@@ -105,22 +106,20 @@ void GlyphManager::requestRange(GlyphRequest& request,
 }
 
 void GlyphManager::processResponse(const Response& res, const FontStack& fontStack, const GlyphRange& range) {
-    if (res.error) {
-        observer->onGlyphsError(fontStack, range, std::make_exception_ptr(std::runtime_error(res.error->message)));
-        return;
-    }
-
     if (res.notModified) {
         return;
     }
 
+    std::exception_ptr error;
     {
         std::scoped_lock readWriteLock(rwLock);
 
         Entry& entry = entries[fontStack];
         GlyphRequest& request = entry.ranges[range];
 
-        if (!res.noContent) {
+        if (res.error) {
+            error = std::make_exception_ptr(std::runtime_error(res.error->message));
+        } else if (!res.noContent) {
             std::vector<Glyph> glyphs;
 
             try {
@@ -134,20 +133,26 @@ void GlyphManager::processResponse(const Response& res, const FontStack& fontSta
                     }
                 }
             } catch (...) {
-                observer->onGlyphsError(fontStack, range, std::current_exception());
-                return;
+                error = std::current_exception();
             }
 
-            for (auto& glyph : glyphs) {
-                auto id = glyph.id;
-                if (!localGlyphRasterizer->canRasterizeGlyph(fontStack, id)) {
-                    entry.glyphs.erase(id);
-                    entry.glyphs.emplace(id, makeMutable<Glyph>(std::move(glyph)));
+            if (!error) {
+                for (auto& glyph : glyphs) {
+                    auto id = glyph.id;
+                    if (!localGlyphRasterizer->canRasterizeGlyph(fontStack, id)) {
+                        entry.glyphs.erase(id);
+                        entry.glyphs.emplace(id, makeMutable<Glyph>(std::move(glyph)));
+                    }
                 }
             }
         }
 
-        request.parsed = true;
+        if (error) {
+            // The waiting requestors get the range's glyphs as missing, and the next one to need it asks again.
+            request.failed = true;
+        } else {
+            request.parsed = true;
+        }
 
         for (auto& pair : request.requestors) {
             GlyphRequestor& requestor = *pair.first;
@@ -160,7 +165,11 @@ void GlyphManager::processResponse(const Response& res, const FontStack& fontSta
         request.requestors.clear();
     }
 
-    observer->onGlyphsLoaded(fontStack, range);
+    if (error) {
+        observer->onGlyphsError(fontStack, range, error);
+    } else {
+        observer->onGlyphsLoaded(fontStack, range);
+    }
 }
 
 void GlyphManager::setObserver(GlyphManagerObserver* observer_) {
