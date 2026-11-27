@@ -6,6 +6,7 @@
 #include <mbgl/gfx/upload_pass.hpp>
 #include <mbgl/layout/pattern_layout.hpp>
 #include <mbgl/shaders/attributes.hpp>
+#include <mbgl/style/expression/expression.hpp>
 #include <mbgl/renderer/cross_faded_property_evaluator.hpp>
 #include <mbgl/renderer/paint_property_statistics.hpp>
 #include <mbgl/renderer/possibly_evaluated_property_value.hpp>
@@ -16,6 +17,19 @@
 #include <mbgl/util/vectors.hpp>
 
 namespace mbgl {
+
+namespace detail {
+
+inline bool usesFeatureState(const style::expression::Expression& expression) {
+    if (expression.getOperator() == "feature-state") {
+        return true;
+    }
+    bool found = false;
+    expression.eachChild([&](const style::expression::Expression& child) { found = found || usesFeatureState(child); });
+    return found;
+}
+
+} // namespace detail
 
 // Maps vertex range to feature index
 struct FeatureVertexRange {
@@ -151,6 +165,9 @@ public:
                                       const style::expression::Value&) = 0;
 
     virtual void updateVertexVectors(const FeatureStates&, const GeometryTileLayer&, const ImagePositions&) {}
+
+    /// True if a feature state change rewrites this binder's vertex data.
+    virtual bool dependsOnFeatureState() const { return false; }
 
     virtual void updateVertexVector(std::size_t, std::size_t, const GeometryTileFeature&, const FeatureState&) = 0;
 
@@ -344,6 +361,8 @@ public:
         }
     }
 
+    bool dependsOnFeatureState() const override { return detail::usesFeatureState(expression.getExpression()); }
+
     std::tuple<float> interpolationFactor(float) const override { return std::tuple<float>{0.0f}; }
 
     std::tuple<T> uniformValue(const PossiblyEvaluatedPropertyValue<T>& currentValue) const override {
@@ -457,6 +476,8 @@ public:
             this->interleavedVertexBuffer->set(i, this->vertexOffset, value);
         }
     }
+
+    bool dependsOnFeatureState() const override { return detail::usesFeatureState(expression.getExpression()); }
 
     std::tuple<float> interpolationFactor(float currentZoom) const override {
         const float possiblyRoundedZoom = expression.getUseIntegerZoom() ? std::floor(currentZoom) : currentZoom;
@@ -724,9 +745,19 @@ public:
         interleavedVertexBuffer.sharedVertexVector->updateModified(true);
     }
 
+    /// Drop the CPU copy of the vertex data once it is in a GPU buffer, unless feature state can still rewrite it.
+    void release() {
+        if (!(false || ... || binders.template get<Ps>()->dependsOnFeatureState())) {
+            interleavedVertexBuffer.sharedVertexVector->release();
+        }
+    }
+
     void updateVertexVectors(const FeatureStates& states,
                              const GeometryTileLayer& layer,
                              const ImagePositions& imagePositions) {
+        if (!interleavedVertexBuffer.sharedVertexVector->hasRawData()) {
+            return;
+        }
         util::ignore({(binders.template get<Ps>()->updateVertexVectors(states, layer, imagePositions), 0)...});
         interleavedVertexBuffer.sharedVertexVector->updateModified(true);
     }

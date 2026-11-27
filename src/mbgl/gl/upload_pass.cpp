@@ -105,7 +105,7 @@ const gfx::UniqueVertexBufferResource& UploadPass::getBuffer(const gfx::VertexVe
             // If the already-allocated buffer is large enough, we can re-use it
             if (rawBufSize <= resource.getByteSize()) {
                 // If the source changed, update the buffer contents
-                if (vec->isModifiedAfter(resource.getLastUpdated())) {
+                if (vec->hasRawData() && vec->isModifiedAfter(resource.getLastUpdated())) {
                     updateVertexBufferResource(resource, rawBufPtr, rawBufSize);
                     resource.setLastUpdated(vec->getLastModified());
                 }

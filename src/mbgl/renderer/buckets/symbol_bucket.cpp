@@ -89,6 +89,14 @@ void SymbolBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
     placementChangesUploaded = true;
     dynamicUploaded = true;
     sortUploaded = true;
+    // Static layout is final; placement only rewrites the dynamic and opacity data.
+    text.sharedVertices->release();
+    icon.sharedVertices->release();
+    sdfIcon.sharedVertices->release();
+    for (auto& pair : paintProperties) {
+        pair.second.iconBinders.release();
+        pair.second.textBinders.release();
+    }
 }
 
 bool SymbolBucket::hasData() const {
