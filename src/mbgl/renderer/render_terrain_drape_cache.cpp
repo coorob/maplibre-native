@@ -69,6 +69,7 @@ TerrainDrapeTargetPtr TerrainDrapeCache::getOrCreate(gfx::Context& context,
     // for future mip-population work.
     static const bool drapeMips = std::getenv("KLATTRA_DRAPE_MIPS") != nullptr;
     target->setMipmapped(drapeMips);
+    target->setDrapeBakeSkipEnabled(true);
     target->setDebugName("terrain-drape " + klattraTileString(tileID));
     if (klattraLogDrapeTrace()) {
         Log::Info(Event::Render,

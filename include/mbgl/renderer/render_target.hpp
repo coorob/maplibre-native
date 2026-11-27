@@ -5,6 +5,7 @@
 #include <mbgl/util/color.hpp>
 #include <mbgl/util/size.hpp>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -142,7 +143,14 @@ public:
     void setClearColor(Color color) { clearColor = color; }
     Color getClearColor() const { return clearColor; }
 
+    /// Opt this terrain drape target into skipping redundant re-bakes when
+    /// none of its inputs changed since the previous completed render.
+    void setDrapeBakeSkipEnabled(bool enabled) noexcept { drapeBakeSkipEligible = enabled; }
+
 protected:
+    uint64_t drapeContentFingerprint(const Color& canvasClearColor, double cameraZoom) const;
+    bool drapeVerticesModifiedSince(std::chrono::duration<double> time) const;
+
     gfx::Context& context;
     std::unique_ptr<gfx::OffscreenTexture> offscreenTexture;
     using LayerGroupMap = std::map<int32_t, LayerGroupBasePtr>;
@@ -152,6 +160,11 @@ protected:
     std::string debugName;
     bool mipmapped = false;
     bool requiresRasterDrape = false;
+    // Drape bakes are skipped while the canvas inputs are unchanged.
+    bool drapeBakeSkipEligible = false;
+    uint64_t lastDrapeBakeFingerprint = 0;
+    std::chrono::duration<double> lastDrapeBakeTime{0};
+    uint32_t skippedDrapeBakes = 0;
 };
 
 } // namespace mbgl

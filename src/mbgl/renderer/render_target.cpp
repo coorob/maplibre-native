@@ -3,15 +3,18 @@
 #include <mbgl/gfx/context.hpp>
 #include <mbgl/gfx/offscreen_texture.hpp>
 #include <mbgl/gfx/render_pass.hpp>
+#include <mbgl/gfx/vertex_attribute.hpp>
 #include <mbgl/renderer/layer_group.hpp>
 #include <mbgl/renderer/layer_tweaker.hpp>
 #include <mbgl/renderer/paint_parameters.hpp>
 #include <mbgl/renderer/render_tree.hpp>
 #include <mbgl/util/image.hpp>
 #include <mbgl/util/io.hpp>
+#include <mbgl/util/monotonic_timer.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -19,6 +22,7 @@
 #include <chrono>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <vector>
@@ -211,8 +215,11 @@ bool klattraRasterDrawablesCoverTile(const OverscaledTileID& tileID,
 void klattraMaybeInspectTarget(gfx::OffscreenTexture& texture,
                                const std::string& debugName,
                                const uint64_t completedRenderCount) {
-    const char* dumpFilter = std::getenv("KLATTRA_DUMP_RENDER_TARGETS");
-    const char* statsFilter = std::getenv("KLATTRA_LOG_TARGET_PIXELS");
+    static const char* dumpFilter = std::getenv("KLATTRA_DUMP_RENDER_TARGETS");
+    static const char* statsFilter = std::getenv("KLATTRA_LOG_TARGET_PIXELS");
+    if (!dumpFilter && !statsFilter) {
+        return;
+    }
     const bool shouldDump = klattraTargetMatchesFilter(debugName, dumpFilter);
     const bool shouldLogStats = shouldDump || klattraTargetMatchesFilter(debugName, statsFilter);
     if (!shouldLogStats) {
@@ -514,6 +521,84 @@ void RenderTarget::upload(gfx::UploadPass& uploadPass) {
     visitLayerGroups(([&](LayerGroupBase& layerGroup) { layerGroup.upload(uploadPass); }));
 }
 
+namespace {
+bool klattraDrapeBakeSkipEnabled() {
+    static const bool enabled = std::getenv("KLATTRA_DISABLE_DRAPE_BAKE_SKIP") == nullptr;
+    return enabled;
+}
+
+uint32_t klattraDrapeForcedRebakeFrames() {
+    static const uint32_t frames = [] {
+        const int configured = klattraEnvInt("KLATTRA_DRAPE_FORCED_REBAKE_FRAMES", 120);
+        return configured > 0 ? static_cast<uint32_t>(configured) : 120u;
+    }();
+    return frames;
+}
+
+bool klattraTintWritersEnabled() {
+    static const bool enabled = std::getenv("KLATTRA_TINT_WRITERS") != nullptr;
+    return enabled;
+}
+
+void klattraMix(uint64_t& seed, const uint64_t value) noexcept {
+    seed ^= value + 0x9E3779B97F4A7C15ULL + (seed << 6) + (seed >> 2);
+}
+} // namespace
+
+uint64_t RenderTarget::drapeContentFingerprint(const Color& canvasClearColor, const double cameraZoom) const {
+    uint64_t seed = 0;
+    const auto& texture = offscreenTexture->getTexture();
+    klattraMix(seed, reinterpret_cast<uintptr_t>(texture.get()));
+    klattraMix(seed, (uint64_t{texture->getSize().width} << 32) | texture->getSize().height);
+    for (const float channel : {canvasClearColor.r, canvasClearColor.g, canvasClearColor.b, canvasClearColor.a}) {
+        klattraMix(seed, static_cast<uint64_t>(std::lround(channel * 65535.0f)));
+    }
+    // Draped line widths follow the camera zoom; 1/8 zoom steps keep widths
+    // current without re-baking every frame of a pinch.
+    klattraMix(seed, static_cast<uint64_t>(std::llround(cameraZoom * 8.0)));
+    for (const auto& [layerIndex, layerGroup] : layerGroupsByLayerIndex) {
+        if (!layerGroup) continue;
+        klattraMix(seed, static_cast<uint64_t>(static_cast<uint32_t>(layerIndex)));
+        klattraMix(seed, reinterpret_cast<uintptr_t>(layerGroup.get()));
+        klattraMix(seed, layerGroup->getEnabled() ? 1u : 2u);
+        for (const auto& weakTweaker : layerGroup->getLayerTweakers()) {
+            if (const auto tweaker = weakTweaker.lock()) {
+                klattraMix(seed, reinterpret_cast<uintptr_t>(tweaker->getEvaluatedPropertiesIdentity()));
+            }
+        }
+        // Order-independent over the group's drawables.
+        uint64_t sum = 0, product = 1;
+        std::size_t count = 0;
+        visitLayerGroupDrawables(*layerGroup, [&](gfx::Drawable& drawable) {
+            uint64_t item = static_cast<uint64_t>(drawable.getID().id());
+            klattraMix(item, drawable.getEnabled() ? 1u : 2u);
+            klattraMix(item, reinterpret_cast<uintptr_t>(drawable.getTexture(0).get()));
+            klattraMix(item, reinterpret_cast<uintptr_t>(drawable.getTexture(1).get()));
+            sum += item;
+            product *= item | 1u;
+            ++count;
+        });
+        klattraMix(seed, sum);
+        klattraMix(seed, product);
+        klattraMix(seed, count);
+    }
+    return seed;
+}
+
+bool RenderTarget::drapeVerticesModifiedSince(const std::chrono::duration<double> time) const {
+    bool modified = false;
+    for (const auto& [layerIndex, layerGroup] : layerGroupsByLayerIndex) {
+        (void)layerIndex;
+        if (!layerGroup || modified) continue;
+        visitLayerGroupDrawables(*layerGroup, [&](gfx::Drawable& drawable) {
+            if (!modified && drawable.getVertexAttributes() && drawable.getVertexAttributes()->isModifiedAfter(time)) {
+                modified = true;
+            }
+        });
+    }
+    return modified;
+}
+
 void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& renderTree, PaintParameters& parameters) {
     // Under memory pressure the target's MTLTexture allocation can fail;
     // encoding a pass with no valid attachments aborts the app. Skip the
@@ -539,8 +624,24 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
     // basemap instead of a void.
     Color drapeClearColor = renderTree.getParameters().backgroundColor;
     // .60 tint (opt-in since .61): yellow canvas-clear attribution.
-    if (std::getenv("KLATTRA_TINT_WRITERS") != nullptr) {
+    if (klattraTintWritersEnabled()) {
         drapeClearColor = Color{1.0f, 1.0f, 0.0f, 1.0f};
+    }
+
+    // Re-bake a published terrain drape canvas only when its inputs changed.
+    // Port of Android commit 45149a2cae: avoids re-rendering ~100 Metal
+    // offscreen targets every 60-120 FPS frame during panning/flyovers when
+    // attachment, clear colour, zoom bucket, layer groups, tweaker properties,
+    // drawables, textures, and vertex timestamps are unchanged.
+    std::optional<uint64_t> drapeFingerprint;
+    const auto bakeStartTime = util::MonotonicTimer::now();
+    if (drapeBakeSkipEligible && klattraDrapeBakeSkipEnabled()) {
+        drapeFingerprint = drapeContentFingerprint(drapeClearColor, parameters.state.getZoom());
+        if (completedRenderCount > 0 && *drapeFingerprint == lastDrapeBakeFingerprint &&
+            skippedDrapeBakes < klattraDrapeForcedRebakeFrames() && !drapeVerticesModifiedSince(lastDrapeBakeTime)) {
+            ++skippedDrapeBakes;
+            return;
+        }
     }
 
     // .46-diag: the first bakes are where flicker windows live — log the
@@ -625,6 +726,11 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
     parameters.renderPass.reset();
     parameters.encoder->present(*offscreenTexture);
     completedRenderCount++;
+    if (drapeFingerprint) {
+        lastDrapeBakeFingerprint = *drapeFingerprint;
+        lastDrapeBakeTime = bakeStartTime;
+        skippedDrapeBakes = 0;
+    }
 
     if (!debugName.empty()) {
         klattraMaybeInspectTarget(*offscreenTexture, debugName, completedRenderCount);
