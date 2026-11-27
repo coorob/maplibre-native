@@ -318,7 +318,8 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         auto& binders = bucket.paintPropertyBinders.at(getID());
 
         const auto prevBucketID = getRenderTileBucketID(tileID);
-        if (prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID()) {
+        const bool bucketChanged = prevBucketID != util::SimpleIdentity::Empty && prevBucketID != bucket.getID();
+        if (bucketChanged) {
             // This tile was previously set up from a different bucket, drop and re-create any drawables for it.
             removeTile(renderPass, tileID);
             // Also drop any drape-pass drawables for this tile across every
@@ -361,12 +362,20 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
             return atlasTweaker;
         };
 
+        // Drawables' stored attributes point directly into the bucket's shared vectors;
+        // the backend upload guard fires automatically when those change.
+        const auto updateExisting = [&](gfx::Drawable& drawable) {
+            return drawable.getLayerTweaker() == layerTweaker;
+        };
+        const bool mainTileUpdated = updateTile(renderPass, tileID, updateExisting);
+        if (mainTileUpdated && !activeTerrain) {
+            continue;
+        }
+
         propertiesAsUniforms.first.clear();
         propertiesAsUniforms.second.clear();
 
         // `Fill*Program` all use `style::FillPaintProperties`
-        // TODO: Only rebuild the vertex attributes when something has changed.
-        // TODO: Can we update them in-place instead of replacing?
         auto vertexAttrs = context.createVertexAttributeArray();
         vertexAttrs->readDataDrivenPaintProperties<FillColor, FillOpacity, FillOutlineColor, FillPattern>(
             binders, evaluated, propertiesAsUniforms, idFillColorVertexAttribute);
@@ -402,12 +411,9 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
         };
 #endif
 
-        // Keep both the main-pass and per-terrain-target copies attached to
-        // the current bucket data. Drape copies outlive an individual upload
-        // and used to be deduplicated without receiving this refresh. During
-        // a fast camera-driven bucket repopulation they could therefore keep
-        // an empty/stale shared-vertex binding until an angle change happened
-        // to rebuild the target, temporarily dropping broad land-cover fills.
+        // Refresh geometry only when a surviving drape drawable's bucket changed
+        // (e.g. under klattraKeepStaleFillDrape). When the bucket is unchanged,
+        // the drawable already references the bucket's shared vectors.
         const auto updateDrawableGeometry = [&](gfx::Drawable& drawable) {
             switch (static_cast<FillVariant>(drawable.getType())) {
                 case FillVariant::Fill:
@@ -449,17 +455,6 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
 
             return true;
         };
-        const auto updateExisting = [&](gfx::Drawable& drawable) {
-            if (drawable.getLayerTweaker() != layerTweaker) {
-                // This drawable was produced on a previous style/bucket, and should not be updated.
-                return false;
-            }
-            return updateDrawableGeometry(drawable);
-        };
-        const bool mainTileUpdated = updateTile(renderPass, tileID, updateExisting);
-        if (mainTileUpdated && !activeTerrain) {
-            continue;
-        }
 
         const auto finish = [&](gfx::DrawableBuilder& builder, FillVariant type) {
             if (mainTileUpdated || (activeTerrain && activeTerrain->hasElevationCoverage(tileID))) {
@@ -541,7 +536,7 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                     bool refreshedVariant = false;
                     drapeGroup->visitDrawables(renderPass, tileID, [&](gfx::Drawable& drawable) {
                         if (drawable.getType() != static_cast<size_t>(variant)) return;
-                        if (!updateDrawableGeometry(drawable)) return;
+                        if (bucketChanged && !updateDrawableGeometry(drawable)) return;
                         drawable.setBinders(renderData->bucket, &binders);
                         drawable.setRenderTile(renderTilesOwner, &tile);
                         drawable.setDrawPriority(static_cast<gfx::DrawPriority>(tileID.canonical.z));
