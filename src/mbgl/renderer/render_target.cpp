@@ -216,8 +216,11 @@ bool klattraRasterDrawablesCoverTile(const OverscaledTileID& tileID,
 void klattraMaybeInspectTarget(gfx::OffscreenTexture& texture,
                                const std::string& debugName,
                                const uint64_t completedRenderCount) {
-    const char* dumpFilter = std::getenv("KLATTRA_DUMP_RENDER_TARGETS");
-    const char* statsFilter = std::getenv("KLATTRA_LOG_TARGET_PIXELS");
+    static const char* dumpFilter = std::getenv("KLATTRA_DUMP_RENDER_TARGETS");
+    static const char* statsFilter = std::getenv("KLATTRA_LOG_TARGET_PIXELS");
+    if (!dumpFilter && !statsFilter) {
+        return;
+    }
     const bool shouldDump = klattraTargetMatchesFilter(debugName, dumpFilter);
     const bool shouldLogStats = shouldDump || klattraTargetMatchesFilter(debugName, statsFilter);
     if (!shouldLogStats) {
@@ -789,7 +792,8 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
     // basemap instead of a void.
     Color drapeClearColor = renderTree.getParameters().backgroundColor;
     // .60 tint (opt-in since .61): yellow canvas-clear attribution.
-    if (std::getenv("KLATTRA_TINT_WRITERS") != nullptr) {
+    static const bool tintWriters = std::getenv("KLATTRA_TINT_WRITERS") != nullptr;
+    if (tintWriters) {
         drapeClearColor = Color{1.0f, 1.0f, 0.0f, 1.0f};
     }
 

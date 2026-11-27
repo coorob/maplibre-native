@@ -115,7 +115,7 @@ void klattraTrace(const std::string& message) {
 // log (2026-07-04 finding: klattraTrace lines flow, Warning lines vanish).
 void klattraDumpEmit(const std::string& message) {
     Log::Warning(Event::Render, message);
-    if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr) {
+    if (klattraTraceStderr()) {
         fprintf(stderr, "[KLATTRA_TRACE] %s\n", message.c_str());
     }
 }
@@ -2862,7 +2862,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             // TerrainDrapeCache has defaulted mipmaps off since .61. Only
             // include the approximate 33% full-chain overhead when its
             // existing opt-in switch is present.
-            const bool drapeMips = std::getenv("KLATTRA_DRAPE_MIPS") != nullptr;
+            static const bool drapeMips = std::getenv("KLATTRA_DRAPE_MIPS") != nullptr;
             const uint64_t estimatedDrapeBytes = drapeBytes * (drapeMips ? 133 : 100) / 100;
             klattraDumpEmit(
                 "[KLATTRA STAGE] now waitCover=" + std::to_string(waitCover) + " waitTex=" + std::to_string(waitTex) +
