@@ -31,16 +31,19 @@ double klattraEnvTerrainLodPitchDeg() {
     // the void backdrop showed as permanent black wedges at the frustum
     // edges (device pause-test 2026-07-04). 40° keeps the whole preview
     // band — and hand-pitched 3D browsing — inside variable-zoom cover.
-    const char* value = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG");
-    if (!value || !*value) {
-        return 40.0;
-    }
-    char* end = nullptr;
-    const double parsed = std::strtod(value, &end);
-    if (end == value) {
-        return 40.0;
-    }
-    return std::clamp(parsed, 20.0, 60.0);
+    static const double pitchDeg = [] {
+        const char* value = std::getenv("KLATTRA_TERRAIN_LOD_PITCH_DEG");
+        if (!value || !*value) {
+            return 40.0;
+        }
+        char* end = nullptr;
+        const double parsed = std::strtod(value, &end);
+        if (end == value) {
+            return 40.0;
+        }
+        return std::clamp(parsed, 20.0, 60.0);
+    }();
+    return pitchDeg;
 }
 
 // Shared with tile_cover.cpp's cut telemetry (each file carries its own
@@ -248,7 +251,8 @@ void RenderRasterDEMSource::updateInternal(const Tileset& tileset,
                 " lodFloor=" + std::to_string(static_cast<int>(demParameters.tileLodMinZoom)) +
                 " cap=" + std::to_string(demParameters.tileCoverMaxTiles);
             Log::Warning(Event::Render, message);
-            if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr) {
+            static const bool traceStderr = std::getenv("KLATTRA_TRACE_STDERR") != nullptr;
+            if (traceStderr) {
                 std::fprintf(stderr, "[KLATTRA_TRACE] %s\n", message.c_str());
             }
         }

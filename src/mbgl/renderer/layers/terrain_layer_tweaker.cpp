@@ -140,8 +140,8 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
     const float fallbackElevationOrigin =
         std::abs(state.getLatLng().latitude()) >= 60.0 ? 1000.0f : 0.0f;
     const float elevationOrigin = maybeElevationOrigin.value_or(fallbackElevationOrigin);
-    const float elevationOffset =
-        std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS") != nullptr ? 0.0f : -elevationOrigin * exaggeration;
+    static const bool absoluteHeights = std::getenv("KLATTRA_TERRAIN_ABSOLUTE_HEIGHTS") != nullptr;
+    const float elevationOffset = absoluteHeights ? 0.0f : -elevationOrigin * exaggeration;
 
     // Reuse fill-extrusion's interpretation of the global style light's
     // colour and intensity, but always compute the light position as if
@@ -186,7 +186,8 @@ void TerrainLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamet
     Color fallback = terrain ? terrain->getDrapeFallbackColor()
                              : Color{0.95686275f, 0.91764706f, 0.81568627f, 1.0f};
     // .60 tint (opt-in since .61): cyan no-valid-drape-pixel attribution.
-    if (std::getenv("KLATTRA_TINT_WRITERS") != nullptr) {
+    static const bool tintWriters = std::getenv("KLATTRA_TINT_WRITERS") != nullptr;
+    if (tintWriters) {
         fallback = Color{0.0f, 1.0f, 1.0f, 1.0f};
     }
 

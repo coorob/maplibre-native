@@ -39,7 +39,8 @@ inline const RasterLayer::Impl& impl_cast(const Immutable<style::Layer::Impl>& i
 }
 
 bool klattraLogDrapeStale() {
-    return std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    static const bool enabled = std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    return enabled;
 }
 
 bool klattraDisableRasterDrape() {
@@ -110,7 +111,8 @@ bool klattraDrapeHasRasterFloor(TileLayerGroup& group, const OverscaledTileID& d
 // covers the simulator, which swallows mbgl Log::Warning).
 void klattraGapfillEmit(const std::string& message) {
     Log::Warning(Event::Render, message);
-    if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr) {
+    static const bool traceStderr = std::getenv("KLATTRA_TRACE_STDERR") != nullptr;
+    if (traceStderr) {
         fprintf(stderr, "[KLATTRA_TRACE] %s\n", message.c_str());
     }
 }

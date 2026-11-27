@@ -3,11 +3,14 @@
 #include <mbgl/gfx/context.hpp>
 #include <mbgl/gfx/offscreen_texture.hpp>
 #include <mbgl/gfx/render_pass.hpp>
+#include <mbgl/gfx/uniform_buffer.hpp>
 #include <mbgl/gfx/vertex_attribute.hpp>
 #include <mbgl/renderer/layer_group.hpp>
 #include <mbgl/renderer/layer_tweaker.hpp>
 #include <mbgl/renderer/paint_parameters.hpp>
+#include <mbgl/renderer/pattern_atlas.hpp>
 #include <mbgl/renderer/render_tree.hpp>
+#include <mbgl/shaders/layer_ubo.hpp>
 #include <mbgl/util/image.hpp>
 #include <mbgl/util/io.hpp>
 #include <mbgl/util/monotonic_timer.hpp>
@@ -680,6 +683,36 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
                       " clear=" + klattraColorString(drapeClearColor));
     }
 
+    const gfx::ScissorRect prevScissorRect = parameters.scissorRect;
+    const auto& size = getTexture()->getSize();
+
+    // Shaders that compare clip position against fragment coordinates (such as
+    // fill outlines) need `world_size` to match the offscreen render target
+    // rather than the screen framebuffer (upstream #5099). Keep a dedicated
+    // UBO per RenderTarget so batched Metal offscreen passes of differing sizes
+    // never overwrite one another's uniforms.
+    auto& globalUniforms = context.mutableGlobalUniformBuffers();
+    const auto savedGlobalPaintParams = globalUniforms.get(shaders::idGlobalPaintParamsUBO);
+    if (savedGlobalPaintParams) {
+        const Size atlasSize = parameters.patternAtlas.getPixelSize();
+        const shaders::GlobalPaintParamsUBO targetGlobalPaintParamsUBO = {
+            .pattern_atlas_texsize = {static_cast<float>(atlasSize.width), static_cast<float>(atlasSize.height)},
+            .units_to_pixels = {1.0f / parameters.pixelsToGLUnits[0], 1.0f / parameters.pixelsToGLUnits[1]},
+            .world_size = {static_cast<float>(size.width), static_cast<float>(size.height)},
+            .camera_to_center_distance = parameters.state.getCameraToCenterDistance(),
+            .symbol_fade_change = parameters.symbolFadeChange,
+            .aspect_ratio = parameters.state.getSize().aspectRatio(),
+            .pixel_ratio = parameters.pixelRatio,
+            .map_zoom = static_cast<float>(parameters.state.getZoom()),
+            .pad1 = 0,
+        };
+        context.emplaceOrUpdateUniformBuffer(targetGlobalUniformBuffer,
+                                             &targetGlobalPaintParamsUBO,
+                                             sizeof(targetGlobalPaintParamsUBO),
+                                             /*persistent=*/true);
+        globalUniforms.set(shaders::idGlobalPaintParamsUBO, targetGlobalUniformBuffer);
+    }
+
     parameters.renderPass = parameters.encoder->createRenderPass("render target",
                                                                  {.renderable = *offscreenTexture,
                                                                   .clearColor = drapeClearColor,
@@ -687,8 +720,6 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
                                                                   .clearStencil = {}});
     context.bindGlobalUniformBuffers(*parameters.renderPass);
 
-    const gfx::ScissorRect prevScissorRect = parameters.scissorRect;
-    const auto& size = getTexture()->getSize();
     parameters.scissorRect = {.x = 0, .y = 0, .width = size.width, .height = size.height};
 
     // Run layer tweakers to update any dynamic elements
@@ -723,6 +754,9 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
     });
 
     context.unbindGlobalUniformBuffers(*parameters.renderPass);
+    if (savedGlobalPaintParams) {
+        globalUniforms.set(shaders::idGlobalPaintParamsUBO, savedGlobalPaintParams);
+    }
     parameters.renderPass.reset();
     parameters.encoder->present(*offscreenTexture);
     completedRenderCount++;

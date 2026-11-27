@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <optional>
 
 namespace mbgl {
 
@@ -36,14 +37,15 @@ constexpr std::size_t klattraDefaultTerrainRenderTileCap(const Size& viewport) n
 }
 
 inline std::size_t klattraTerrainRenderTileCap(const Size& viewport) noexcept {
-    const std::size_t fallback = klattraDefaultTerrainRenderTileCap(viewport);
-    const char* value = std::getenv("KLATTRA_TERRAIN_MAX_RENDER_TILES");
-    if (!value || !*value) return fallback;
-
-    char* end = nullptr;
-    const unsigned long parsed = std::strtoul(value, &end, 10);
-    if (end == value) return fallback;
-    return static_cast<std::size_t>(std::clamp<unsigned long>(parsed, 0, 512));
+    static const std::optional<std::size_t> overrideCap = []() -> std::optional<std::size_t> {
+        const char* value = std::getenv("KLATTRA_TERRAIN_MAX_RENDER_TILES");
+        if (!value || !*value) return std::nullopt;
+        char* end = nullptr;
+        const unsigned long parsed = std::strtoul(value, &end, 10);
+        if (end == value) return std::nullopt;
+        return static_cast<std::size_t>(std::clamp<unsigned long>(parsed, 0, 512));
+    }();
+    return overrideCap.value_or(klattraDefaultTerrainRenderTileCap(viewport));
 }
 
 } // namespace mbgl

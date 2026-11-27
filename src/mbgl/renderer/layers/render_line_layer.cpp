@@ -47,7 +47,8 @@ using namespace shaders;
 namespace {
 
 bool klattraLogDrapeStale() {
-    return std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    static const bool enabled = std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    return enabled;
 }
 
 bool klattraDisableLineDrape() {

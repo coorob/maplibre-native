@@ -37,7 +37,8 @@ namespace {
 constexpr int32_t DrapeBackgroundLayerIndex = std::numeric_limits<int32_t>::max();
 
 bool klattraLogDrapeStale() {
-    return std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    static const bool enabled = std::getenv("KLATTRA_LOG_DRAPE_STALE") != nullptr;
+    return enabled;
 }
 
 // .59 horizon void: with terrain active the background's content is already
