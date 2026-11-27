@@ -181,7 +181,7 @@ void HillshadeLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParam
                                                 false,
                                                 false,
                                                 drawable,
-                                                true);
+                                                !parameters.state.isChanging());
 
 #if MLN_UBO_CONSOLIDATION
         drawableUBOVector[i] = {
