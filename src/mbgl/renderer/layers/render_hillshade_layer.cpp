@@ -251,6 +251,7 @@ void RenderHillshadeLayer::update(gfx::ShaderRegistry& shaders,
                                                 [&](const RenderTargetPtr& target) {
                                                     if (target && target->hasCompletedRender()) {
                                                         activateRenderTarget(target, false, changes);
+                                                        target->removeLayerGroup(0);
                                                         return true;
                                                     }
                                                     return false;
@@ -385,7 +386,10 @@ void RenderHillshadeLayer::update(gfx::ShaderRegistry& shaders,
     if (!staticDataSharedVertices) {
         staticDataSharedVertices = std::make_shared<HillshadeVertexVector>(RenderStaticData::rasterVertices());
     }
-    const auto staticDataIndices = RenderStaticData::quadTriangleIndices();
+    if (!staticDataSharedIndices) {
+        staticDataSharedIndices = std::make_shared<gfx::IndexVector<gfx::Triangles>>(
+            RenderStaticData::quadTriangleIndices());
+    }
     const auto staticDataSegments = RenderStaticData::rasterSegments();
 
     std::unique_ptr<gfx::DrawableBuilder> hillshadeBuilder;
@@ -584,8 +588,10 @@ void RenderHillshadeLayer::update(gfx::ShaderRegistry& shaders,
             hillshadePrepareBuilder->setVertexAttributes(getPrepareVertexAttributes());
             hillshadePrepareBuilder->setRawVertices(
                 {}, staticDataSharedVertices->elements(), gfx::AttributeDataType::Short2);
-            hillshadePrepareBuilder->setSegments(
-                gfx::Triangles(), staticDataIndices.vector(), staticDataSegments.data(), staticDataSegments.size());
+            hillshadePrepareBuilder->setSegments(gfx::Triangles(),
+                                                 staticDataSharedIndices->vector(),
+                                                 staticDataSegments.data(),
+                                                 staticDataSegments.size());
 
             hillshadePrepareBuilder->setTexture(texture, idHillshadeImageTexture);
 
@@ -623,7 +629,7 @@ void RenderHillshadeLayer::update(gfx::ShaderRegistry& shaders,
             segments = &bucket.segments;
         } else {
             vertices = staticDataSharedVertices;
-            indices = std::make_shared<gfx::IndexVector<gfx::Triangles>>(staticDataIndices);
+            indices = staticDataSharedIndices;
         }
 
         if (!hillshadeBuilder) {
