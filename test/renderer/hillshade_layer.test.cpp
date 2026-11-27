@@ -62,10 +62,9 @@ struct Fixture {
     gfx::RenderingStats settle() {
         auto stats = frontend.render(map).stats;
         for (int i = 0; i < 8; ++i) {
-            const auto previousDrawCalls = stats.totalDrawCalls;
             stats = frontend.render(map).stats;
-            if (stats.totalDrawCalls - previousDrawCalls == lastFrameDrawCalls) break;
-            lastFrameDrawCalls = stats.totalDrawCalls - previousDrawCalls;
+            if (stats.numDrawCalls == lastFrameDrawCalls) break;
+            lastFrameDrawCalls = stats.numDrawCalls;
         }
         return stats;
     }
@@ -73,8 +72,7 @@ struct Fixture {
 };
 
 int drawCallsOfOneMoreFrame(Fixture& fixture) {
-    const auto before = fixture.frontend.render(fixture.map).stats.totalDrawCalls;
-    return fixture.frontend.render(fixture.map).stats.totalDrawCalls - before;
+    return fixture.frontend.render(fixture.map).stats.numDrawCalls;
 }
 
 int drawCallsOfAStillFrame(const char* layerType, const CameraOptions& camera) {
