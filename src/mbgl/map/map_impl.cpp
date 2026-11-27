@@ -443,6 +443,8 @@ void Map::Impl::onTileAction(TileOperation op, const OverscaledTileID& id, const
 }
 
 void Map::Impl::onRenderError(std::exception_ptr error) {
+    mbgl::Log::Error(mbgl::Event::Render, "Render error: " + util::toString(error));
+
     observer.onRenderError(error);
 }
 
