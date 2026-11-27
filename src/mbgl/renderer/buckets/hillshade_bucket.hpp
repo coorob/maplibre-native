@@ -40,6 +40,9 @@ public:
     RenderTargetPtr renderTarget;
     bool renderTargetPrepared = false;
 
+    /// DEM texture of the color relief layer for the current DEM data. Owned by the tile drawables.
+    std::weak_ptr<gfx::Texture2D> colorReliefDemTexture;
+
     TileMask mask{{0, 0, 0}};
 
     const DEMData& getDEMData() const;
@@ -62,6 +65,7 @@ public:
         // border on their next update.
         if (!preparedState) {
             demTexture.reset();
+            colorReliefDemTexture.reset();
         }
     }
 

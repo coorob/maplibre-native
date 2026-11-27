@@ -61,6 +61,7 @@ private:
 
     using HillshadeVertexVector = gfx::VertexVector<HillshadeLayoutVertex>;
     std::shared_ptr<HillshadeVertexVector> staticDataSharedVertices;
+    std::shared_ptr<gfx::IndexVector<gfx::Triangles>> staticDataSharedIndices;
 
     LayerTweakerPtr prepareLayerTweaker;
     // Flat-neutral prepared texture (RG=128 -> deriv 0): sampled by main
