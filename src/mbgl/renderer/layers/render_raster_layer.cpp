@@ -290,7 +290,10 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
         return builder;
     };
 
-    const auto setTextures = [&](gfx::UniqueDrawableBuilder& builder, RasterBucket& bucket) {
+    // `releaseImage`: let go of the decoded pixels once the texture exists. The texture keeps its own
+    // reference until it has uploaded them, and the bucket keeps the texture. Image sources must keep
+    // the image, they compare it to detect a new one.
+    const auto setTextures = [&](gfx::UniqueDrawableBuilder& builder, RasterBucket& bucket, bool releaseImage) {
         {
             // Create the GPU texture from the CPU image on first use, but
             // REUSE an existing texture even if the image has since been
@@ -302,6 +305,10 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                     tex->setImage(bucket.image);
                     bucket.texture2d = std::move(tex);
                 }
+            }
+
+            if (releaseImage && bucket.texture2d) {
+                bucket.releaseImage();
             }
 
             if (bucket.texture2d) {
@@ -445,7 +452,7 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
             builder = createBuilder();
             for (const auto& matrix_ : imageData->matrices) {
                 buildVertexData(builder, /*drawable=*/nullptr, bucket);
-                setTextures(builder, bucket);
+                setTextures(builder, bucket, /*releaseImage=*/false);
 
                 // finish
                 builder->flush(context);
@@ -678,9 +685,9 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                 builder = createBuilder();
             }
 
-            if (bucket.image && !builder->getTexture(idRasterImage0Texture) &&
+            if (bucket.hasData() && !builder->getTexture(idRasterImage0Texture) &&
                 !builder->getTexture(idRasterImage1Texture)) {
-                setTextures(builder, bucket);
+                setTextures(builder, bucket, /*releaseImage=*/true);
             };
 
             buildVertexData(builder, /*drawable=*/nullptr, bucket);
@@ -756,12 +763,12 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
                                                 RasterBucket& bucket) -> std::vector<gfx::UniqueDrawable> {
                     auto stagedBuilder = createBuilder();
                     if (!stagedBuilder) return {};
-                    setTextures(stagedBuilder, bucket);
+                    setTextures(stagedBuilder, bucket, /*releaseImage=*/true);
                     if (!stagedBuilder->getTexture(idRasterImage0Texture) ||
                         !stagedBuilder->getTexture(idRasterImage1Texture)) {
                         ++probeSkipBuilderTex;
                         return {};
-                }
+                    }
                     buildVertexData(stagedBuilder,
                                 /*drawable=*/nullptr,
                                 bucket,
@@ -1074,7 +1081,8 @@ void RenderRasterLayer::update(gfx::ShaderRegistry& shaders,
     }
 
         // 1 Hz probe summary (stderr — the simulator swallows Log::Warning).
-        if (std::getenv("KLATTRA_TRACE_STDERR") != nullptr && (probeTiles || probeBlockTiles || probeAdded)) {
+        static const bool traceStderr = std::getenv("KLATTRA_TRACE_STDERR") != nullptr;
+        if (traceStderr && (probeTiles || probeBlockTiles || probeAdded)) {
             static std::chrono::steady_clock::time_point lastProbe{};
             const auto now = std::chrono::steady_clock::now();
             if (now - lastProbe >= std::chrono::milliseconds(900)) {
