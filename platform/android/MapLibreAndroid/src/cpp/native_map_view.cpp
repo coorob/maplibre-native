@@ -511,6 +511,13 @@ void NativeMapView::setPitch(jni::JNIEnv&, jni::jdouble pitch, jni::jlong durati
     map->easeTo(mbgl::CameraOptions().withPitch(pitch), mbgl::AnimationOptions{mbgl::Milliseconds(duration)});
 }
 
+void NativeMapView::setPitchXY(
+    jni::JNIEnv&, jni::jdouble pitch, jni::jdouble cx, jni::jdouble cy, jni::jlong duration) {
+    mbgl::ScreenCoordinate anchor(cx, cy);
+    map->easeTo(mbgl::CameraOptions().withPitch(pitch).withAnchor(anchor),
+                mbgl::AnimationOptions{mbgl::Milliseconds(duration)});
+}
+
 void NativeMapView::setZoom(jni::JNIEnv&, jni::jdouble zoom, jni::jdouble x, jni::jdouble y, jni::jlong duration) {
     map->easeTo(mbgl::CameraOptions().withZoom(zoom).withAnchor(mbgl::ScreenCoordinate{x, y}),
                 mbgl::AnimationOptions{mbgl::Milliseconds(duration)});
@@ -1378,6 +1385,7 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::resetPosition, "nativeResetPosition"),
         METHOD(&NativeMapView::getPitch, "nativeGetPitch"),
         METHOD(&NativeMapView::setPitch, "nativeSetPitch"),
+        METHOD(&NativeMapView::setPitchXY, "nativeSetPitchXY"),
         METHOD(&NativeMapView::getZoom, "nativeGetZoom"),
         METHOD(&NativeMapView::setZoom, "nativeSetZoom"),
         METHOD(&NativeMapView::resetZoom, "nativeResetZoom"),

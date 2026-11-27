@@ -290,6 +290,10 @@ public class Transform implements MapView.OnCameraDidChangeListener {
     nativeMap.setPitch(pitch, 0);
   }
 
+  void setTilt(double pitch, float focalX, float focalY, long duration) {
+    nativeMap.setPitch(pitch, focalX, focalY, duration);
+  }
+
   //
   // Center coordinate
   //

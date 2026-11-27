@@ -344,6 +344,14 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  public void setPitch(double pitch, double fx, double fy, long duration) {
+    if (checkState("setPitch")) {
+      return;
+    }
+    nativeSetPitchXY(pitch, fx / pixelRatio, fy / pixelRatio, duration);
+  }
+
+  @Override
   public void setZoom(double zoom, @NonNull PointF focalPoint, long duration) {
     if (checkState("setZoom")) {
       return;
@@ -1463,6 +1471,9 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native void nativeSetPitch(double pitch, long duration);
+
+  @Keep
+  private native void nativeSetPitchXY(double pitch, double fx, double fy, long duration);
 
   @Keep
   private native void nativeSetZoom(double zoom, double cx, double cy, long duration);

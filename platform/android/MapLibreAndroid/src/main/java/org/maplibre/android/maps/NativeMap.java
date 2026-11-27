@@ -73,6 +73,8 @@ interface NativeMap {
 
   void setPitch(double pitch, long duration);
 
+  void setPitch(double pitch, double fx, double fy, long duration);
+
   double getPitch();
 
   void setZoom(double zoom, @NonNull PointF focalPoint, long duration);

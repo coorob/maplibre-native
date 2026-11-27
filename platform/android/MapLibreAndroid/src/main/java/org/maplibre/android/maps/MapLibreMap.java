@@ -924,6 +924,19 @@ public final class MapLibreMap {
   }
 
   /**
+   * Transform the map pitch given a pitch, focal point coordinates, and a duration.
+   *
+   * @param pitch    The pitch of the Map to be transformed to
+   * @param focalX   The x coordinate of the focal point in pixels
+   * @param focalY   The y coordinate of the focal point in pixels
+   * @param duration The duration of the transformation in milliseconds
+   */
+  public void setFocalPitch(double pitch, float focalX, float focalY, long duration) {
+    notifyDeveloperAnimationListeners();
+    transform.setTilt(pitch, focalX, focalY, duration);
+  }
+
+  /**
    * Returns the measured height of the Map.
    *
    * @return the height of the map
