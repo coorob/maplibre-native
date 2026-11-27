@@ -74,6 +74,8 @@ TEST(BucketRelease, VertexAndIndexVectorsFreeCpuCopyOnceUploaded) {
     EXPECT_FALSE(bucket->vertices.hasRawData());
     EXPECT_EQ(0u, bucket->triangles.vector().capacity());
     EXPECT_EQ(indexCount, bucket->triangles.elements());
+    EXPECT_THROW(bucket->vertices.at(0), std::logic_error);
+    EXPECT_THROW(bucket->triangles.data(), std::logic_error);
 
     const auto& paint = bucket->paintPropertyBinders.at("fill").interleavedVertexBuffer.sharedVertexVector;
     const auto paintCount = paint->elements();
@@ -82,6 +84,7 @@ TEST(BucketRelease, VertexAndIndexVectorsFreeCpuCopyOnceUploaded) {
     EXPECT_EQ(0u, paint->vector().capacity());
     EXPECT_EQ(paintCount, paint->elements());
     EXPECT_FALSE(paint->hasRawData());
+    EXPECT_THROW(paint->data(), std::logic_error);
 }
 
 TEST(BucketRelease, FeatureStatePaintDataIsRetained) {
