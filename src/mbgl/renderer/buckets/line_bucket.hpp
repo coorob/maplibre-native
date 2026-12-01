@@ -114,6 +114,10 @@ private:
 
     const float zoom;
     const uint32_t overscaling;
+    // True when a terrain-lifted layer draws this bucket; sharedVertices must
+    // retain its CPU copy so RenderLineLayer::refreshLiftedElevations() can
+    // resample DEM heights whenever terrain tiles stream in or switch 2D/3D.
+    bool terrainLifted = false;
     // Non-zero when a lifted layer draws this bucket: geometry is split so a
     // vertex lands in every terrain mesh cell.
     double terrainLiftDensifyStep = 0.0;

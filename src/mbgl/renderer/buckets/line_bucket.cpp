@@ -27,6 +27,7 @@ LineBucket::LineBucket(LineBucket::PossiblyEvaluatedLayoutProperties layout_,
                                      std::forward_as_tuple(getEvaluated<LineLayerProperties>(pair.second), zoom));
         lifted = lifted || terrain_line_lift::isLiftedLayerID(pair.first);
     }
+    terrainLifted = lifted;
     if (lifted) {
         const double canonicalZoom = std::floor(zoom) - std::log2(static_cast<double>(std::max(overscaling, 1u)));
         terrainLiftDensifyStep = terrain_line_lift::densifyStep(canonicalZoom);
@@ -145,7 +146,11 @@ void LineBucket::addGeometry(const GeometryCoordinates& sourceCoordinates,
 void LineBucket::upload([[maybe_unused]] gfx::UploadPass& uploadPass) {
     uploaded = true;
     // Layout is final: once these are in GPU buffers the CPU copies are dropped.
-    sharedVertices->release();
+    // Terrain-lifted lines resample per-vertex DEM elevations from vertices on
+    // the CPU whenever elevation inputs change, so keep their CPU vertex copy.
+    if (!terrainLifted) {
+        sharedVertices->release();
+    }
     sharedTriangles->release();
     for (auto& pair : paintPropertyBinders) {
         pair.second.release();
